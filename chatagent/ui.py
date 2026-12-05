@@ -91,10 +91,12 @@ def separar_caminhos(entrada: str) -> list[str]:
     return resultado
 
 
-def selecionar_arquivos() -> list[str] | None:
+def selecionar_arquivos(
+    mensagem_cabecalho: str = "Informe os caminhos dos arquivos ou pastas de projeto que deseja modificar.",
+) -> list[str] | None:
     """Aceita arquivos e pastas de projeto e prepara o contexto para a IA."""
     while True:
-        print("\nInforme os caminhos dos arquivos ou pastas de projeto que deseja modificar.")
+        print(f"\n{mensagem_cabecalho}")
         print("Separe os caminhos por vírgulas ou quebras de linha.")
         print(r'Exemplo de arquivo: D:\Projeto\src\Main.java')
         print(r'Exemplo de pasta: D:\Projeto')

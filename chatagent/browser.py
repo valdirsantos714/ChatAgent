@@ -119,6 +119,8 @@ def enviar_para_varias_abas(prompt: str) -> bool:
         pyautogui.hotkey("ctrl", "9")
         time.sleep(0.6)
 
+        espera_colagem = 1.2 if len(prompt) > 5000 else 0.4
+
         # As três abas abertas pelo programa estão no final:
         # DeepSeek, Gemini e ChatGPT, nesta ordem de navegação reversa.
         for indice in range(3):
@@ -127,7 +129,7 @@ def enviar_para_varias_abas(prompt: str) -> bool:
                 time.sleep(0.5)
 
             pyautogui.hotkey("ctrl", "v")
-            time.sleep(0.4)
+            time.sleep(espera_colagem)
             pyautogui.press("enter")
             time.sleep(0.7)
 

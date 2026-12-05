@@ -6,7 +6,11 @@ from chatagent import browser, files as project_files
 from chatagent import runner, search
 from chatagent.constants import SITES_IA
 from chatagent.editor import processar_resposta_e_modificar_arquivos
-from chatagent.files import criar_prompt_edicao, criar_prompt_leitura
+from chatagent.files import (
+    criar_prompt_contexto,
+    criar_prompt_edicao,
+    criar_prompt_leitura,
+)
 from chatagent.ui import ler_prompt_multilinha, selecionar_arquivos
 
 
@@ -68,13 +72,45 @@ def abrir_ia_escolhida() -> str | None:
     return escolha
 
 
+def exibir_resumo_contexto(file_paths: list[str]) -> None:
+    """Exibe no terminal as pastas e arquivos selecionados como contexto."""
+    print("\nArquivos de contexto selecionados:")
+
+    if project_files.PASTAS_PROJETO_SELECIONADAS:
+        print("Pastas de projeto:")
+        for pasta in project_files.PASTAS_PROJETO_SELECIONADAS:
+            print(f"  - {pasta} (estrutura será enviada à IA)")
+
+    if file_paths:
+        print("Arquivos selecionados individualmente (conteúdo será enviado):")
+        for caminho in file_paths:
+            print(f"  - {caminho}")
+    else:
+        print("Nenhum arquivo individual selecionado; somente a estrutura das pastas será enviada.")
+
+
 # ---------------------------------------------------------------------------
 # Modo 1 – Envio para múltiplas IAs
 # ---------------------------------------------------------------------------
 
 def modo_1_multiplas_ias() -> None:
-    """Envia o mesmo prompt para as três IAs simultaneamente."""
+    """Envia o mesmo prompt (com ou sem contexto) para as três IAs simultaneamente."""
     print("\n--- MODO 1: Enviar mensagem para várias IAs ---")
+
+    incluir_contexto = input(
+        "\nDeseja enviar contexto de arquivos/pastas? (s/n) [Padrão: n]: "
+    ).strip().lower()
+
+    file_paths: list[str] | None = None
+    if incluir_contexto in ['s', 'sim', 'y', 'yes']:
+        file_paths = selecionar_arquivos(
+            "Informe os caminhos dos arquivos ou pastas de projeto para enviar como contexto."
+        )
+        if file_paths is None:
+            return
+        exibir_resumo_contexto(file_paths)
+    else:
+        project_files.PASTAS_PROJETO_SELECIONADAS = []
 
     if not abrir_tres_sites():
         return
@@ -89,8 +125,26 @@ def modo_1_multiplas_ias() -> None:
             print("Prompt vazio ignorado.")
             continue
 
-        if browser.enviar_para_varias_abas(prompt):
-            print("Mensagem enviada para as três IAs.")
+        if file_paths is not None:
+            try:
+                mensagem_envio = criar_prompt_contexto(file_paths, prompt)
+                with open("ultimo_prompt_enviado.txt", "w", encoding="utf-8") as f:
+                    f.write(mensagem_envio)
+            except Exception as e:
+                print(f"[ERRO] Não foi possível ler os arquivos: {e}")
+                continue
+            print("\n[OK] Enviando contexto e solicitação para as três IAs...")
+        else:
+            mensagem_envio = prompt
+
+        if browser.enviar_para_varias_abas(mensagem_envio):
+            if file_paths is not None:
+                print("Contexto e mensagem enviados para as três IAs (salvo em 'ultimo_prompt_enviado.txt').")
+                print("[INFO] As próximas mensagens serão enviadas diretamente sem reenviar o contexto.")
+                file_paths = None
+                project_files.PASTAS_PROJETO_SELECIONADAS = []
+            else:
+                print("Mensagem enviada para as três IAs.")
         else:
             print("Não foi possível enviar para todas as abas.")
             break
@@ -110,19 +164,7 @@ def modo_2_edicao_arquivos() -> None:
         if file_paths is None:
             return
 
-        print("\nArquivos de contexto selecionados:")
-
-        if project_files.PASTAS_PROJETO_SELECIONADAS:
-            print("Pastas de projeto:")
-            for pasta in project_files.PASTAS_PROJETO_SELECIONADAS:
-                print(f"  - {pasta} (estrutura será enviada à IA)")
-
-        if file_paths:
-            print("Arquivos selecionados individualmente (conteúdo será enviado):")
-            for caminho in file_paths:
-                print(f"  - {caminho}")
-        else:
-            print("Nenhum arquivo individual selecionado; somente a estrutura das pastas será enviada.")
+        exibir_resumo_contexto(file_paths)
 
         atalho_aba = abrir_ia_escolhida()
 

@@ -79,7 +79,11 @@ def gerar_estrutura_projeto(pasta: str, limite: int = 4000) -> str:
     return '\n'.join(linhas)
 
 
-def criar_prompt_edicao(file_paths: list[str], user_prompt: str) -> str:
+def criar_prompt_contexto(
+    file_paths: list[str],
+    user_prompt: str,
+    incluir_regras_edicao: bool = False,
+) -> str:
     """Monta o prompt completo com contexto de arquivos e pastas para a IA."""
     partes_arquivos: list[str] = []
     total_caracteres = 0
@@ -116,37 +120,40 @@ def criar_prompt_edicao(file_paths: list[str], user_prompt: str) -> str:
     if not partes_arquivos and not partes_estrutura:
         raise ValueError('Não foi possível preparar arquivos ou pastas para enviar à IA.')
 
-    regras = (
-        'REGRAS OBRIGATÓRIAS (SIGA ESTRITAMENTE - VOCÊ DEVE RESPONDER COM OS COMANDOS):\n'
-        '1. A estrutura da pasta é apenas uma lista de diretórios e nomes de arquivos; o conteúdo desses arquivos NÃO foi enviado.\n'
-        '2. Somente os arquivos listados em CONTEÚDO DOS ARQUIVOS SELECIONADOS foram enviados com conteúdo completo.\n'
-        '3. Modifique arquivos existentes somente quando seu conteúdo completo tiver sido enviado explicitamente. Não invente o conteúdo original de arquivos vistos apenas na estrutura.\n'
-        '4. Se for necessário alterar um arquivo que aparece apenas na estrutura, você PODE e DEVE solicitar a leitura diretamente escrevendo ---> Ler seguido do caminho completo do arquivo.\n'
-        '5. Você pode propor a criação de novos arquivos ou pastas dentro da pasta selecionada, usando os nomes e caminhos da estrutura como contexto.\n'
-        '6. É OBRIGATÓRIO que suas alterações venham no formato exato de comandos. NUNCA responda apenas com texto explicativo livre sem comandos.\n'
-        '7. Antes de CADA código retornado, coloque OBRIGATORIAMENTE ---> código: em uma linha separada.\n'
-        '8. JAMAIS use cercas Markdown (```) no código retornado, a não ser se o arquivo de destino for especificamente Markdown (.md). Para qualquer outro tipo de arquivo (Java, Python, JS, HTML, etc.), NUNCA inclua cercas ```.\n'
-        '9. Depois do código de um arquivo existente, coloque ----> Modificar seguido do caminho completo exato.\n'
-        '10. Para CRIAR UM ARQUIVO novo, retorne o conteúdo completo precedido por ---> código: e finalize com --> Criar arquivo seguido do caminho completo do arquivo.\n'
-        '11. Para CRIAR UMA PASTA nova, escreva somente --> Criar pasta seguido do caminho completo da pasta (em linha separada, sem bloco de código).\n'
-        '12. Para DELETAR um arquivo ou pasta existente, escreva somente --> Deletar seguido do caminho completo do recurso (em linha separada, sem bloco de código e sem ---> código:). Pastas serão removidas recursivamente com confirmação prévia.\n'
-        '13. Modifique, crie ou delete recursos somente dentro das pastas selecionadas ou nos arquivos selecionados diretamente.\n'
-        '14. Não é necessário retornar marcadores para arquivos que não precisam ser alterados ou deletados.\n'
-        '15. Não misture o conteúdo de arquivos diferentes, não invente caminhos e não inclua explicações entre os blocos de código.\n'
-        '16. Se precisar ler o conteúdo de um arquivo antes de continuar, escreva ---> Ler seguido do caminho absoluto completo do arquivo em uma linha separada (sem bloco de código). O ChatAgent enviará o conteúdo na próxima mensagem automaticamente. Você pode solicitar vários arquivos de uma vez usando um marcador ---> Ler por linha.\n'
-        '17. NUNCA COLOQUE UM BLOCO DE COMANDO DENTRO DO OUTRO! NUNCA abra um novo ---> código: sem antes ter finalizado o anterior com seu respectivo comando (----> Modificar ou --> Criar arquivo). Comandos como --> Criar pasta, --> Deletar, ---> Ler, ---> Buscar regex e ---> Executar devem ficar em linhas isoladas e não usam código.\n'
-        '18. NUNCA coloque barras invertidas de escape (\\) no início ou fim dos comandos nem no fim das linhas de texto/código (NUNCA escreva \\--> Criar arquivo, \\--> Criar pasta, código:\\ ou texto.\\). Escreva comandos e textos de forma limpa e direta.\n'
-        '19. Se precisar executar um comando no projeto antes de continuar (ex: compilar, rodar testes, migrações), escreva ---> Executar seguido do comando exato em uma linha separada (ex: ---> Executar mvn test). O ChatAgent rodará o comando na pasta do projeto e enviará a saída de volta para você automaticamente. Use isso quando necessário para validar suas alterações ou diagnosticar erros.\n'
-        '20. Se precisar buscar ou ler trechos de código via EXPRESSÃO REGULAR (REGEX), escreva ---> Buscar regex PADRAO em CAMINHO em uma linha separada (sem bloco de código). Você pode buscar:\n'
-        '    - Em um arquivo específico: ---> Buscar regex def autenticar em D:\\Projeto\\src\\auth.py\n'
-        '    - Na pasta que o usuário passou para modificar: ---> Buscar regex class .*Controller em D:\\Projeto (ou simplesmente ---> Buscar regex class .*Controller)\n'
-        '    - Em qualquer outra pasta do computador: ---> Buscar regex interface Repository em C:\\OutroProjeto\\src\n'
-        '    O ChatAgent executará a busca regex em todos os arquivos textuais do alvo, retornando as ocorrências, arquivos e números de linha para você. Você pode solicitar várias buscas de uma vez (uma por linha).\n\n'
-    )
+    partes_prompt: list[str] = []
+
+    if incluir_regras_edicao:
+        regras = (
+            'REGRAS OBRIGATÓRIAS (SIGA ESTRITAMENTE - VOCÊ DEVE RESPONDER COM OS COMANDOS):\n'
+            '1. A estrutura da pasta é apenas uma lista de diretórios e nomes de arquivos; o conteúdo desses arquivos NÃO foi enviado.\n'
+            '2. Somente os arquivos listados em CONTEÚDO DOS ARQUIVOS SELECIONADOS foram enviados com conteúdo completo.\n'
+            '3. Modifique arquivos existentes somente quando seu conteúdo completo tiver sido enviado explicitamente. Não invente o conteúdo original de arquivos vistos apenas na estrutura.\n'
+            '4. Se for necessário alterar um arquivo que aparece apenas na estrutura, você PODE e DEVE solicitar a leitura diretamente escrevendo ---> Ler seguido do caminho completo do arquivo.\n'
+            '5. Você pode propor a criação de novos arquivos ou pastas dentro da pasta selecionada, usando os nomes e caminhos da estrutura como contexto.\n'
+            '6. É OBRIGATÓRIO que suas alterações venham no formato exato de comandos. NUNCA responda apenas com texto explicativo livre sem comandos.\n'
+            '7. Antes de CADA código retornado, coloque OBRIGATORIAMENTE ---> código: em uma linha separada.\n'
+            '8. JAMAIS use cercas Markdown (```) no código retornado, a não ser se o arquivo de destino for especificamente Markdown (.md). Para qualquer outro tipo de arquivo (Java, Python, JS, HTML, etc.), NUNCA inclua cercas ```.\n'
+            '9. Depois do código de um arquivo existente, coloque ----> Modificar seguido do caminho completo exato.\n'
+            '10. Para CRIAR UM ARQUIVO novo, retorne o conteúdo completo precedido por ---> código: e finalize com --> Criar arquivo seguido do caminho completo do arquivo.\n'
+            '11. Para CRIAR UMA PASTA nova, escreva somente --> Criar pasta seguido do caminho completo da pasta (em linha separada, sem bloco de código).\n'
+            '12. Para DELETAR um arquivo ou pasta existente, escreva somente --> Deletar seguido do caminho completo do recurso (em linha separada, sem bloco de código e sem ---> código:). Pastas serão removidas recursivamente com confirmação prévia.\n'
+            '13. Modifique, crie ou delete recursos somente dentro das pastas selecionadas ou nos arquivos selecionados diretamente.\n'
+            '14. Não é necessário retornar marcadores para arquivos que não precisam ser alterados ou deletados.\n'
+            '15. Não misture o conteúdo de arquivos diferentes, não invente caminhos e não inclua explicações entre os blocos de código.\n'
+            '16. Se precisar ler o conteúdo de um arquivo antes de continuar, escreva ---> Ler seguido do caminho absoluto completo do arquivo em uma linha separada (sem bloco de código). O ChatAgent enviará o conteúdo na próxima mensagem automaticamente. Você pode solicitar vários arquivos de uma vez usando um marcador ---> Ler por linha.\n'
+            '17. NUNCA COLOQUE UM BLOCO DE COMANDO DENTRO DO OUTRO! NUNCA abra um novo ---> código: sem antes ter finalizado o anterior com seu respectivo comando (----> Modificar ou --> Criar arquivo). Comandos como --> Criar pasta, --> Deletar, ---> Ler, ---> Buscar regex e ---> Executar devem ficar em linhas isoladas e não usam código.\n'
+            '18. NUNCA coloque barras invertidas de escape (\\) no início ou fim dos comandos nem no fim das linhas de texto/código (NUNCA escreva \\--> Criar arquivo, \\--> Criar pasta, código:\\ ou texto.\\). Escreva comandos e textos de forma limpa e direta.\n'
+            '19. Se precisar executar um comando no projeto antes de continuar (ex: compilar, rodar testes, migrações), escreva ---> Executar seguido do comando exato em uma linha separada (ex: ---> Executar mvn test). O ChatAgent rodará o comando na pasta do projeto e enviará a saída de volta para você automaticamente. Use isso quando necessário para validar suas alterações ou diagnosticar erros.\n'
+            '20. Se precisar buscar ou ler trechos de código via EXPRESSÃO REGULAR (REGEX), escreva ---> Buscar regex PADRAO em CAMINHO em uma linha separada (sem bloco de código). Você pode buscar:\n'
+            '    - Em um arquivo específico: ---> Buscar regex def autenticar em D:\\Projeto\\src\\auth.py\n'
+            '    - Na pasta que o usuário passou para modificar: ---> Buscar regex class .*Controller em D:\\Projeto (ou simplesmente ---> Buscar regex class .*Controller)\n'
+            '    - Em qualquer outra pasta do computador: ---> Buscar regex interface Repository em C:\\OutroProjeto\\src\n'
+            '    O ChatAgent executará a busca regex em todos os arquivos textuais do alvo, retornando as ocorrências, arquivos e números de linha para você. Você pode solicitar várias buscas de uma vez (uma por linha).\n\n'
+        )
+        partes_prompt.append(regras)
 
     estrutura = '\n\n'.join(partes_estrutura)
     conteudos = '\n\n'.join(partes_arquivos)
-    partes_prompt = [regras]
 
     if estrutura:
         partes_prompt.append('ESTRUTURA DO PROJETO (somente nomes; nenhum conteúdo de arquivo foi enviado por causa da pasta):\n\n' + estrutura)
@@ -159,6 +166,11 @@ def criar_prompt_edicao(file_paths: list[str], user_prompt: str) -> str:
 
     partes_prompt.append('SOLICITAÇÃO DO USUÁRIO:\n' + user_prompt)
     return '\n\n'.join(partes_prompt)
+
+
+def criar_prompt_edicao(file_paths: list[str], user_prompt: str) -> str:
+    """Monta o prompt completo de edição com regras, contexto de arquivos e pastas."""
+    return criar_prompt_contexto(file_paths, user_prompt, incluir_regras_edicao=True)
 
 
 def criar_prompt_leitura(caminhos_solicitados: list[str], user_prompt: str = '') -> str:
